@@ -233,9 +233,14 @@ wasm-bindgen-futures = "0.4"
 wasmtimer = "0.4.2"
 web-sys = "0.3.69"
 web-time = "1.1"
-wgpu = { version = "27.0", default-features = false, features = ["std", "wgsl"] }
+wgpu = { version = "31.0.1", default-features = false, features = ["std", "wgsl"] }
 window_clipboard = { version = "0.5", default-features = false }
 winit = { version = "0.30", default-features = false, features = ["rwh_06"] }
+
+[patch.crates-io]
+cryoglyph = { git = "https://github.com/moheng233/cryoglyph.git", rev = "e3b136ff04da087c26626ff4e6f59770f0a9ea9f" }
+iced_debug = { path = "debug" }
+iced_graphics = { path = "graphics" }
 
 [workspace.lints.rust]
 rust_2018_idioms = { level = "deny", priority = -1 }

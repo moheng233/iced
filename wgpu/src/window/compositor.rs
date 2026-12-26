@@ -53,14 +53,14 @@ impl Compositor {
         shell: Shell,
     ) -> Result<Self, Error> {
         let instance = wgpu::util::new_instance_with_webgpu_detection(
-            &wgpu::InstanceDescriptor {
+            wgpu::InstanceDescriptor {
                 backends: settings.backends,
                 flags: if cfg!(feature = "strict-assertions") {
                     wgpu::InstanceFlags::debugging()
                 } else {
                     wgpu::InstanceFlags::empty()
                 },
-                ..Default::default()
+                ..wgpu::InstanceDescriptor::new_without_display_handle()
             },
         )
         .await;
@@ -71,6 +71,7 @@ impl Compositor {
         if log::max_level() >= log::LevelFilter::Info {
             let available_adapters: Vec<_> = instance
                 .enumerate_adapters(settings.backends)
+                .await
                 .iter()
                 .map(wgpu::Adapter::get_info)
                 .collect();
@@ -86,6 +87,7 @@ impl Compositor {
                 .unwrap_or(wgpu::PowerPreference::HighPerformance),
             compatible_surface: compatible_surface.as_ref(),
             force_fallback_adapter: false,
+            apply_limit_buckets: false,
         };
 
         let adapter =
@@ -109,9 +111,9 @@ impl Compositor {
                 });
 
                 let format = if color::GAMMA_CORRECTION {
-                    formats.find(wgpu::TextureFormat::is_srgb)
+                    formats.find(wgpu::TextureFormat::has_srgb_suffix)
                 } else {
-                    formats.find(|format| !wgpu::TextureFormat::is_srgb(format))
+                    formats.find(|format| !format.has_srgb_suffix())
                 };
 
                 let format = format.or_else(|| {
@@ -170,6 +172,7 @@ impl Compositor {
                     required_limits: required_limits.clone(),
                     memory_hints: wgpu::MemoryHints::MemoryUsage,
                     trace: wgpu::Trace::Off,
+                    default_queue: wgpu::QueueDescriptor::default(),
                     experimental_features: wgpu::ExperimentalFeatures::disabled(
                     ),
                 })
@@ -223,7 +226,8 @@ pub fn present(
     on_pre_present: impl FnOnce(),
 ) -> Result<(), compositor::SurfaceError> {
     match surface.get_current_texture() {
-        Ok(frame) => {
+        wgpu::CurrentSurfaceTexture::Success(frame)
+        | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
             let view = &frame
                 .texture
                 .create_view(&wgpu::TextureViewDescriptor::default());
@@ -237,23 +241,23 @@ pub fn present(
 
             // Present the frame
             on_pre_present();
-            frame.present();
+            renderer.engine.queue.present(frame);
 
             Ok(())
         }
-        Err(error) => match error {
-            wgpu::SurfaceError::Timeout => {
-                Err(compositor::SurfaceError::Timeout)
-            }
-            wgpu::SurfaceError::Outdated => {
-                Err(compositor::SurfaceError::Outdated)
-            }
-            wgpu::SurfaceError::Lost => Err(compositor::SurfaceError::Lost),
-            wgpu::SurfaceError::OutOfMemory => {
-                Err(compositor::SurfaceError::OutOfMemory)
-            }
-            wgpu::SurfaceError::Other => Err(compositor::SurfaceError::Other),
-        },
+        wgpu::CurrentSurfaceTexture::Timeout
+        | wgpu::CurrentSurfaceTexture::Occluded => {
+            Err(compositor::SurfaceError::Timeout)
+        }
+        wgpu::CurrentSurfaceTexture::Outdated => {
+            Err(compositor::SurfaceError::Outdated)
+        }
+        wgpu::CurrentSurfaceTexture::Lost => {
+            Err(compositor::SurfaceError::Lost)
+        }
+        wgpu::CurrentSurfaceTexture::Validation => {
+            Err(compositor::SurfaceError::Other)
+        }
     }
 }
 
@@ -334,6 +338,7 @@ impl graphics::Compositor for Compositor {
                 alpha_mode: self.alpha_mode,
                 view_formats: vec![],
                 desired_maximum_frame_latency: 1,
+                color_space: wgpu::SurfaceColorSpace::Auto,
             },
         );
     }

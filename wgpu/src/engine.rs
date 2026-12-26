@@ -30,6 +30,16 @@ impl Engine {
         antialiasing: Option<Antialiasing>, // TODO: Initialize AA pipelines lazily
         shell: Shell,
     ) -> Self {
+        Self::from_device(device, queue, format, antialiasing, shell)
+    }
+
+    pub fn from_device(
+        device: wgpu::Device,
+        queue: wgpu::Queue,
+        format: wgpu::TextureFormat,
+        antialiasing: Option<Antialiasing>,
+        shell: Shell,
+    ) -> Self {
         Self {
             format,
 
@@ -43,7 +53,7 @@ impl Engine {
 
             #[cfg(any(feature = "image", feature = "svg"))]
             image_pipeline: {
-                let backend = _adapter.get_info().backend;
+                let backend = device.adapter_info().backend;
 
                 crate::image::Pipeline::new(&device, format, backend)
             },

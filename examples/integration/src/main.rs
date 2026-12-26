@@ -73,9 +73,9 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
 
                 let backend = wgpu::Backends::from_env().unwrap_or_default();
 
-                let instance = wgpu::Instance::new(&wgpu::InstanceDescriptor {
+                let instance = wgpu::Instance::new(wgpu::InstanceDescriptor {
                     backends: backend,
-                    ..Default::default()
+                    ..wgpu::InstanceDescriptor::new_without_display_handle()
                 });
                 let surface = instance
                     .create_surface(window.clone())
@@ -105,6 +105,7 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
                                 trace: wgpu::Trace::Off,
                                 experimental_features:
                                     wgpu::ExperimentalFeatures::disabled(),
+                                default_queue: wgpu::QueueDescriptor::default(),
                             })
                             .await
                             .expect("Request device");
@@ -114,7 +115,7 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
                                 .formats
                                 .iter()
                                 .copied()
-                                .find(wgpu::TextureFormat::is_srgb)
+                                .find(wgpu::TextureFormat::has_srgb_suffix)
                                 .or_else(|| {
                                     capabilities.formats.first().copied()
                                 })
@@ -136,6 +137,7 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
                         alpha_mode: wgpu::CompositeAlphaMode::Auto,
                         view_formats: vec![],
                         desired_maximum_frame_latency: 2,
+                        color_space: wgpu::SurfaceColorSpace::Auto,
                     },
                 );
 
@@ -212,6 +214,9 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
                 WindowEvent::RedrawRequested => {
                     if *resized {
                         let size = window.inner_size();
+                        if size.width == 0 || size.height == 0 {
+                            return;
+                        }
 
                         *viewport = Viewport::with_physical_size(
                             Size::new(size.width, size.height),
@@ -229,6 +234,7 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
                                 alpha_mode: wgpu::CompositeAlphaMode::Auto,
                                 view_formats: vec![],
                                 desired_maximum_frame_latency: 2,
+                                color_space: wgpu::SurfaceColorSpace::Auto,
                             },
                         );
 
@@ -236,7 +242,8 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
                     }
 
                     match surface.get_current_texture() {
-                        Ok(frame) => {
+                        wgpu::CurrentSurfaceTexture::Success(frame)
+                        | wgpu::CurrentSurfaceTexture::Suboptimal(frame) => {
                             let view = frame.texture.create_view(
                                 &wgpu::TextureViewDescriptor::default(),
                             );
@@ -308,7 +315,7 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
                             );
                             *cache = interface.into_cache();
 
-                            renderer.present(
+                            let _submission = renderer.present(
                                 None,
                                 frame.texture.format(),
                                 &view,
@@ -316,20 +323,20 @@ pub fn main() -> Result<(), winit::error::EventLoopError> {
                             );
 
                             // Present the frame
-                            frame.present();
+                            queue.present(frame);
                         }
-                        Err(error) => match error {
-                            wgpu::SurfaceError::OutOfMemory => {
-                                panic!(
-                                    "Swapchain error: {error}. \
-                                        Rendering cannot continue."
-                                )
-                            }
-                            _ => {
-                                // Try rendering again next frame.
-                                window.request_redraw();
-                            }
-                        },
+                        wgpu::CurrentSurfaceTexture::Lost
+                        | wgpu::CurrentSurfaceTexture::Outdated => {
+                            *resized = true;
+                            window.request_redraw();
+                        }
+                        wgpu::CurrentSurfaceTexture::Timeout => {
+                            window.request_redraw();
+                        }
+                        wgpu::CurrentSurfaceTexture::Occluded => {}
+                        wgpu::CurrentSurfaceTexture::Validation => {
+                            panic!("Invalid surface configuration");
+                        }
                     }
                 }
                 WindowEvent::CursorMoved { position, .. } => {

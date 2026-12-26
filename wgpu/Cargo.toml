@@ -27,8 +27,9 @@ webgl = ["wgpu/webgl"]
 strict-assertions = []
 
 [dependencies]
-iced_debug.workspace = true
-iced_graphics.workspace = true
+# A downstream patch of only iced_wgpu must share the host's iced types.
+iced_debug = "0.14"
+iced_graphics = "0.14"
 
 bitflags.workspace = true
 bytemuck.workspace = true

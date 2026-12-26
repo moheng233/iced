@@ -313,6 +313,7 @@ fn render<'a>(
                 depth_stencil_attachment: None,
                 timestamp_writes: None,
                 occlusion_query_set: None,
+                multiview_mask: None,
             })
         };
 
@@ -425,18 +426,13 @@ impl Layer {
 
             let indices = mesh.indices();
 
-            index_offset += self.index_buffer.write(
-                device,
-                encoder,
-                belt,
-                index_offset,
-                indices,
-            );
+            index_offset +=
+                self.index_buffer
+                    .write(encoder, belt, index_offset, indices);
 
             match mesh {
                 Mesh::Solid { buffers, .. } => {
                     solid_vertex_offset += self.solid.vertices.write(
-                        device,
                         encoder,
                         belt,
                         solid_vertex_offset,
@@ -444,7 +440,6 @@ impl Layer {
                     );
 
                     solid_uniform_offset += self.solid.uniforms.write(
-                        device,
                         encoder,
                         belt,
                         solid_uniform_offset,
@@ -453,7 +448,6 @@ impl Layer {
                 }
                 Mesh::Gradient { buffers, .. } => {
                     gradient_vertex_offset += self.gradient.vertices.write(
-                        device,
                         encoder,
                         belt,
                         gradient_vertex_offset,
@@ -461,7 +455,6 @@ impl Layer {
                     );
 
                     gradient_uniform_offset += self.gradient.uniforms.write(
-                        device,
                         encoder,
                         belt,
                         gradient_uniform_offset,
@@ -730,8 +723,8 @@ mod solid {
             let layout = device.create_pipeline_layout(
                 &wgpu::PipelineLayoutDescriptor {
                     label: Some("iced_wgpu.triangle.solid.pipeline_layout"),
-                    bind_group_layouts: &[&constants_layout],
-                    push_constant_ranges: &[],
+                    bind_group_layouts: &[Some(&constants_layout)],
+                    immediate_size: 0,
                 },
             );
 
@@ -757,7 +750,7 @@ mod solid {
                         vertex: wgpu::VertexState {
                             module: &shader,
                             entry_point: Some("solid_vs_main"),
-                            buffers: &[wgpu::VertexBufferLayout {
+                            buffers: &[Some(wgpu::VertexBufferLayout {
                                 array_stride: std::mem::size_of::<
                                     mesh::SolidVertex2D,
                                 >(
@@ -770,7 +763,7 @@ mod solid {
                                     // Color
                                     1 => Float32x4,
                                 ),
-                            }],
+                            })],
                             compilation_options:
                                 wgpu::PipelineCompilationOptions::default(),
                         },
@@ -784,7 +777,7 @@ mod solid {
                         primitive: triangle::primitive_state(),
                         depth_stencil: None,
                         multisample: triangle::multisample_state(antialiasing),
-                        multiview: None,
+                        multiview_mask: None,
                         cache: None,
                     },
                 );
@@ -885,8 +878,8 @@ mod gradient {
             let layout = device.create_pipeline_layout(
                 &wgpu::PipelineLayoutDescriptor {
                     label: Some("iced_wgpu.triangle.gradient.pipeline_layout"),
-                    bind_group_layouts: &[&constants_layout],
-                    push_constant_ranges: &[],
+                    bind_group_layouts: &[Some(&constants_layout)],
+                    immediate_size: 0,
                 },
             );
 
@@ -913,7 +906,7 @@ mod gradient {
                     vertex: wgpu::VertexState {
                         module: &shader,
                         entry_point: Some("gradient_vs_main"),
-                        buffers: &[wgpu::VertexBufferLayout {
+                        buffers: &[Some(wgpu::VertexBufferLayout {
                             array_stride: std::mem::size_of::<
                                 mesh::GradientVertex2D,
                             >()
@@ -935,7 +928,7 @@ mod gradient {
                                 // Direction
                                 6 => Float32x4
                             ),
-                        }],
+                        })],
                         compilation_options:
                             wgpu::PipelineCompilationOptions::default(),
                     },
@@ -949,7 +942,7 @@ mod gradient {
                     primitive: triangle::primitive_state(),
                     depth_stencil: None,
                     multisample: triangle::multisample_state(antialiasing),
-                    multiview: None,
+                    multiview_mask: None,
                     cache: None,
                 },
             );
